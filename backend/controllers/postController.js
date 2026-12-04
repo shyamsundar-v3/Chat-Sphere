@@ -22,7 +22,7 @@ const createPost = async ( req,res) => {
 
        const maxLength = 500;
        if(text.length > maxLength){
-        return res.ststaus(400).json({error: `Text must be less than ${maxLength} characters `})
+        return res.staus(400).json({error: `Text must be less than ${maxLength} characters `})
        }
 
        if(img){
