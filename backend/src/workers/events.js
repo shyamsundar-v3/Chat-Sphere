@@ -1,4 +1,5 @@
 import { Kafka } from "kafkajs";
+import { kafkaConfig } from "../infrastructure/kafka.js";
 import {
   Event,
   Processed,
@@ -148,22 +149,23 @@ export async function consume(row, io) {
 }
 const topic = "chat.events.v1";
 async function broker(io) {
-  const kafka = new Kafka({
-    clientId: "chat",
-    brokers: process.env.KAFKA_BROKERS.split(","),
-  });
+  const kafka = new Kafka(kafkaConfig());
   const producer = kafka.producer(),
     consumer = kafka.consumer({ groupId: "chat-projections-v1" });
   const admin = kafka.admin();
   await admin.connect();
-  await admin.createTopics({
-    topics: [topic, topic + ".dead"].map((topic) => ({
-      topic,
-      numPartitions: 3,
-      replicationFactor: 1,
-    })),
-  });
-  await admin.disconnect();
+  try {
+    const existing = await admin.listTopics();
+    const missing = [topic, topic + ".dead"].filter(
+      (name) => !existing.includes(name),
+    );
+    if (missing.length)
+      await admin.createTopics({
+        topics: missing.map((topic) => ({ topic, numPartitions: 2 })),
+      });
+  } finally {
+    await admin.disconnect();
+  }
   await producer.connect();
   await consumer.connect();
   await consumer.subscribe({ topic, fromBeginning: true });
@@ -200,6 +202,7 @@ async function broker(io) {
       await Event.updateOne({ _id: row._id }, { state: "dead" });
     },
   });
+  log.info("Kafka producer and consumer connected");
   return (row) =>
     producer.send({
       topic,

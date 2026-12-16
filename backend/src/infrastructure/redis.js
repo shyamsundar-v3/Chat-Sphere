@@ -21,7 +21,9 @@ export async function startRedis(io) {
         .connect(),
     ),
   );
+  await Promise.all([main.ping(), pub.ping(), sub.ping()]);
   io.adapter(createAdapter(pub, sub));
+  log.info("Redis cache and Socket.IO adapter connected");
   return async () => Promise.all([main, pub, sub].map((c) => c.quit()));
 }
 export async function cache(fn) {
