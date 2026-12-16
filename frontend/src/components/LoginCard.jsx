@@ -1,3 +1,4 @@
+import {request as fetch} from '../api';
 'use client'
 
 import {
@@ -122,7 +123,7 @@ export default function LoginCard() {
             </Stack>
             <Stack pt={6}>
               <Text align={'center'}>
-                don't have an account?<Link color={'blue.400'}
+                Don&apos;t have an account?<Link color={'blue.400'}
                 onClick={()=>setAuthScreen("signup")}
                 >Sign up</Link>
               </Text>

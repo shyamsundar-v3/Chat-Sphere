@@ -1,3 +1,4 @@
+import {request as fetch} from '../api';
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import useShowToast from "./useShowToast";
@@ -9,7 +10,7 @@ const useGetUserProfile = () => {
 	const showToast = useShowToast();
 
 	useEffect(() => {
-		const getUser = async () => {
+		let active=true;setUser(null);setLoading(true);const getUser = async () => {
 			try {
 				const res = await fetch(`/api/users/profile/${username}`);
 				const data = await res.json();
@@ -17,14 +18,14 @@ const useGetUserProfile = () => {
 					showToast("Error", data.error, "error");
 					return;
 				}
-				setUser(data);
+				if(active)setUser(data);
 			} catch (error) {
 				showToast("Error", error.message, "error");
 			} finally {
-				setLoading(false);
+				if(active)setLoading(false);
 			}
 		};
-		getUser();
+		getUser();return()=>{active=false}
 	}, [username, showToast]);
 
 	return { loading, user };

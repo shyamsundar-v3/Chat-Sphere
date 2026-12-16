@@ -1,3 +1,4 @@
+import {request as fetch} from '../api';
 import { Text,Flex,Box,VStack,Link } from "@chakra-ui/layout";
 import { Avatar } from "@chakra-ui/avatar";
 import { Button } from "@chakra-ui/react";
@@ -15,19 +16,13 @@ const UserHeader = ({user}) => {
     const ShowToast = useShowToast()
     const [updating,setUpdating] = useState(false);
     const currentUser = useRecoilValue(userAtom);
-    const [following,setFollowing] = useState(user.followers.includes(currentUser?._id));
-    console.log(following)
+    const [following,setFollowing] = useState(user.following);
+    const [pending,setPending]=useState(user.pending); const [count,setCount]=useState(user.followerCount)
 
     const copyURL = () => {
         const currentURL = window.location.href;
         navigator.clipboard.writeText(currentURL).then(()=>{
-         toast({
-            title: "",
-            status: "success",
-            description: "Profile link copied.",
-            duration: 3000,
-            isClosable: true,
-         });
+         ShowToast("Copied","Profile link copied","success")
         });
     };
 
@@ -40,7 +35,7 @@ const UserHeader = ({user}) => {
         setUpdating(true);
         try {
             const res = await fetch(`/api/users/follow/${user._id}`,{
-                method: "POST",
+                method: following?"DELETE":"PUT",
                 headers: {
                 "Content-Type": "application/json",
             },
@@ -50,17 +45,8 @@ const UserHeader = ({user}) => {
                     ShowToast("Error",data.error,"error");
                     return;
                 }
-                if(following){
-                    ShowToast("Success",`Unfollowed ${user.name}`,"success");
-                    user.followers.pop();
-                }
-                else{
-                    ShowToast("Success", `followed ${user.name}`,"success");
-                    user.followers.push(currentUser?._id);
-                }
-                setFollowing(!following);
+                setCount(c=>c+(data.pending||pending?0:data.following?1:-1));setFollowing(data.following);setPending(data.pending)
 
-                console.log(data)
         } catch (error) {
             ShowToast("Error",error,"error");
         } finally {
@@ -114,14 +100,14 @@ const UserHeader = ({user}) => {
     {currentUser?._id !== user._id && (
 				
 					<Button size={"sm"} onClick={handleFollowUnfollow} isLoading={updating}>
-                        {following ? "Unfollow" : "follow"}
+                        {pending?"Requested":following ? "Unfollow" : "follow"}
                     </Button>
 				
 			)}
 			
     <Flex w={"full"} justifyContent={"space-between"}>
         <Flex gap={2} alignItems={"center"}>
-            <Text color={"gray.light"}>{user.followers.length} followers</Text>
+            <Text color={"gray.light"}>{count} followers</Text>
             <Box w="1" h="1" bg={"gray.light"} borderRadius={"full"}></Box>
             <Link color={"gray.link"}>instagram.com</Link>
         </Flex>
@@ -158,4 +144,6 @@ const UserHeader = ({user}) => {
   );
 };
 
-export default UserHeader; 
+export default UserHeader;
+
+

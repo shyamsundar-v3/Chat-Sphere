@@ -1,5 +1,4 @@
-
-import { Text,Flex,Box, Divider} from "@chakra-ui/layout";
+import { Text,Flex, Divider} from "@chakra-ui/layout";
 import { Avatar } from "@chakra-ui/avatar";
 const Comment = ({reply,lastReply}) => { 
   return (

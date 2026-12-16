@@ -1,3 +1,4 @@
+import Inbox from './Inbox'
 import { Flex, Image, Link, useColorMode } from '@chakra-ui/react';
 import { useRecoilValue, useSetRecoilState } from "recoil";
 import userAtom from "../atoms/userAtom";
@@ -39,7 +40,7 @@ return  (
   onClick={toggleColorMode}
   />
 {user && (
-				<Flex alignItems={"center"} gap={4}>
+				<Flex alignItems={"center"} gap={3}><Inbox/>
 					<Link as={RouterLink} to={`/${user.username}`}>
 						<RxAvatar size={24} />
 					</Link>

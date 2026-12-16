@@ -1,7 +1,7 @@
 import { Avatar,AvatarBadge, Flex,Image, Stack, WrapItem, useColorModeValue,Text,useColorMode } from "@chakra-ui/react"
 import { useRecoilState, useRecoilValue } from "recoil";
 import userAtom from "../atoms/userAtom";
-import { BsCheck2All, BsFillImageFill } from "react-icons/bs";
+import { BsCheck2All } from "react-icons/bs";
 import { selectedConversationAtom } from "../atoms/messagesAtom";
 
 const Conversation = ({conversation, isOnline}) => {
@@ -10,7 +10,7 @@ const Conversation = ({conversation, isOnline}) => {
   const currentUser = useRecoilValue(userAtom);
   const [selectedConversation, setSelectedConversation] = useRecoilState(selectedConversationAtom);
   const colorMode = useColorMode();
-  console.log("selectedConversation",selectedConversation);
+
   return (
     <Flex
       gap={4}
@@ -26,7 +26,7 @@ const Conversation = ({conversation, isOnline}) => {
 					_id: conversation._id,
 					userId: user._id,
 					userProfilePic: user.profilePic,
-					username: user.username,
+					username: conversation.title||user.username,group:!!conversation.title,members:conversation.participants,
           mock: conversation.mock,
 				})
 			}
@@ -43,13 +43,13 @@ const Conversation = ({conversation, isOnline}) => {
                 md: "md"
             }} src={user.profilePic }
             >
-              {isOnline?  <AvatarBadge boxSize="1em" bg="green.500" /> : ""}
+              {!conversation.title&&isOnline?  <AvatarBadge boxSize="1em" bg="green.500" /> : ""}
               </Avatar>
          </WrapItem>
 
          <Stack direction={"column"} fontSize={"sm"}>
             <Text fontWeight="700" display={"flex"} alignItems={"center"}>
-                    {user.username} <Image src='/verified.png' w={4} h={4} ml={1}/>
+                    {conversation.title||user.username} <Image src='/verified.png' w={4} h={4} ml={1}/>
             </Text>
             <Text fontSize={"xs"} display={"flex"} alignItems={"center"} gap={1}>
 
@@ -69,3 +69,4 @@ const Conversation = ({conversation, isOnline}) => {
 }
 
 export default Conversation
+

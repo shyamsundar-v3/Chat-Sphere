@@ -1,3 +1,4 @@
+import {request as fetch} from '../api';
 import { Button } from "@chakra-ui/button";
 import { useSetRecoilState } from "recoil";
 import userAtom from "../atoms/userAtom";
@@ -17,7 +18,7 @@ const LogoutButton = () => {
 				},
 			});
 			const data = await res.json();
-             console.log(data);
+
 			if (data.error) {
 				showToast("Error", data.error, "error");
 				return;
@@ -37,3 +38,4 @@ const LogoutButton = () => {
 };
 
 export default LogoutButton;
+

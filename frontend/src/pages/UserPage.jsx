@@ -1,71 +1,57 @@
-import UserHeader from '../components/UserHeader';
-import UserPost from '../components/UserPost';
-import { Flex } from '@chakra-ui/react';
-import {  useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import useShowToast from '../hooks/useShowToast';
-import { Spinner } from '@chakra-ui/react';
-import Post from '../components/Post';
-import useGetUserProfile from '../hooks/useGetUserProfile';
-import { useRecoilState } from 'recoil';
-import postsAtom from '../atoms/postsAtom';
-
-const UserPage = () => {
-
-  const {user,loading} = useGetUserProfile();
-  const {username} = useParams();
-  const showToast = useShowToast();
-  const [posts, setPosts] = useRecoilState(postsAtom);
-  const [fetchingPosts,setFetchingPosts] = useState(true);
-
-  useEffect(() => {
-       
-      const getPosts = async () => {
-        setFetchingPosts(true);
-        try {
-          const res = await fetch(`/api/posts/user/${username}`);
-          const data = await res.json();
-          console.log(data);
-        setPosts(data);
-
-        } catch (error) {
-          showToast("Error",error.message,"error");
-          setPosts([]);
-        } finally {
-          setFetchingPosts(false);
-        }
-      }
-    
-       getPosts();
-  },[username, showToast, setPosts]);
-  console.log("posts is here and it is recoil state",posts)
-
-  if(!user&&loading) {
-    return(
-    <Flex justifyContent={"center"}>
-      <Spinner size="xl" />
-      </Flex>
-    )
-  }
-  if(!user && !loading) return <h1>User not found</h1>;
-
-  return(
+import UserHeader from "../components/UserHeader";
+import Timeline from "../components/Timeline";
+import useGetUserProfile from "../hooks/useGetUserProfile";
+import { Spinner, Button } from "@chakra-ui/react";
+import { useRecoilValue } from "recoil";
+import userAtom from "../atoms/userAtom";
+import { api } from "../api";
+import useShowToast from "../hooks/useShowToast";
+export default function UserPage() {
+  const { user, loading } = useGetUserProfile();
+  const me = useRecoilValue(userAtom),
+    toast = useShowToast();
+  if (loading) return <Spinner />;
+  if (!user) return <p>User unavailable</p>;
+  const url = "posts/user/" + user.username + "?limit=20";
+  return (
     <>
-    <UserHeader user={user}/>
-     
-    {!fetchingPosts && posts.length === 0 && <h1>User has not posts.</h1>}
-			{fetchingPosts && (
-				<Flex justifyContent={"center"} my={12}>
-					<Spinner size={"xl"} />
-				</Flex>
-			)}
-      
-      {posts.map((post) => (
-				<Post key={post._id} post={post} postedBy={post.postedBy}  />
-			))}
-
+      <UserHeader key={user._id} user={user} />
+      {me &&
+        me._id !== user._id &&
+        ["mute", "block"].map((kind) => (
+          <Button
+            size="xs"
+            key={kind}
+            onClick={() =>
+              api("users/filter/" + kind + "/" + user._id, "PUT")
+                .then(() => toast("Updated", kind + " enabled", "success"))
+                .catch((e) => toast("Error", e.message, "error"))
+            }
+          >
+            {kind}
+          </Button>
+        ))}
+      {me?._id === user._id && (
+        <Button
+          size="xs"
+          onClick={() =>
+            api("users/analytics").then((stats) =>
+              toast(
+                "Your activity",
+                Object.entries(stats)
+                  .map(
+                    ([k, v]) => k.toLowerCase().replaceAll("_", " ") + ": " + v,
+                  )
+                  .join(", ") || "No activity yet",
+                "info",
+              ),
+            )
+          }
+        >
+          My activity
+        </Button>
+      )}
+      <Timeline key={url} url={url} />
     </>
   );
-};
-
-export default UserPage;
+}

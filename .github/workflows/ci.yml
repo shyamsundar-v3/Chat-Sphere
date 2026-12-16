@@ -1,0 +1,38 @@
+name: Chat Sphere
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+        working-directory: backend
+      - run: npm test
+        working-directory: backend
+        env:
+          IN_MEMORY: 'true'
+          TEST_REDIS_URL: redis://localhost:6379
+      - run: npm ci && npm run lint && npm run build
+        working-directory: frontend
+      - run: docker compose config --quiet
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: frontend/dist
+      - name: Deploy configured services
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          RENDER_HOOK: ${{ secrets.RENDER_HOOK }}
+          NETLIFY_HOOK: ${{ secrets.NETLIFY_HOOK }}
+        run: |
+          if [ -n "$RENDER_HOOK" ]; then curl --fail --silent -X POST "$RENDER_HOOK"; fi
+          if [ -n "$NETLIFY_HOOK" ]; then curl --fail --silent -X POST "$NETLIFY_HOOK"; fi
