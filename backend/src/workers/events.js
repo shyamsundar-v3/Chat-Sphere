@@ -219,7 +219,7 @@ export async function drain(publish) {
       $set: { lease, due: new Date(Date.now() + 60000) },
       $inc: { attempts: 1 },
     },
-    { sort: { due: 1 }, new: true },
+    { sort: { due: 1 }, returnDocument: "after" },
   );
   if (!row) return false;
   const filter = { _id: row._id, lease, state: "ready" };

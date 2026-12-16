@@ -61,7 +61,7 @@ export async function send(uid, body) {
           $inc: { sequence: 1 },
           $set: { lastMessage: { text, sender: uid } },
         },
-        { session, new: true, upsert: !!filter.pairKey },
+        { session, returnDocument: "after", upsert: !!filter.pairKey },
       );
       const [msg] = await Message.create(
         [
@@ -100,7 +100,7 @@ export async function receipt(io, uid, key, state) {
   const updated = await Message.findByIdAndUpdate(
     key,
     { $addToSet: { delivered: uid, ...(state === "read" && { read: uid }) } },
-    { new: true },
+    { returnDocument: "after" },
   );
   io.to(thread.participants.map(room)).emit("receipt", updated);
   return updated;

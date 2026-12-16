@@ -136,7 +136,7 @@ export function posts(app) {
         const row = await Post.findByIdAndUpdate(
           postId,
           { $inc: { likeCount: delta, score: delta } },
-          { session, new: true },
+          { session, returnDocument: "after" },
         );
         check(row, 404);
         await event(session, wanted ? "POST_LIKED" : "POST_UNLIKED", {

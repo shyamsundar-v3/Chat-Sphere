@@ -30,7 +30,7 @@ export async function notify(session, { kind, data }) {
     const notice = await Notice.findOneAndUpdate(
       { userId, subject, kind, read: false },
       { $set: { actor }, $inc: { count: 1 } },
-      { new: true, upsert: true, session },
+      { returnDocument: "after", upsert: true, session },
     );
     results.push({
       notice,
