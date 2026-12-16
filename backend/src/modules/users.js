@@ -7,13 +7,73 @@ import {
   event,
   tx,
 } from "../infrastructure/database.js";
-import { route, check, str, id } from "../shared.js";
+import { route, check, str, id, limit } from "../shared.js";
 import { requireUser, fields, password, account } from "./auth.js";
-import { contact, excluded } from "./privacy.js";
+import { audience, contact, excluded } from "./privacy.js";
 import { cached, invalidate } from "../infrastructure/redis.js";
 import { verify, claim } from "./media.js";
 const publicFields = "name username bio profilePic privateAccount";
 export function users(app) {
+  app.get(
+    "/api/users/search",
+    requireUser,
+    route(async ({ uid, query }, res) => {
+      const q = str(query.q, 80).replace(/^@/, "");
+      check(q.length > 0);
+      const match = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      const size = limit(query);
+      const rows = await User.find({
+        _id: {
+          $nin: await excluded(uid),
+          ...(query.cursor && { $lt: id(query.cursor) }),
+        },
+        $or: [{ username: match }, { name: match }],
+      })
+        .select(publicFields)
+        .sort({ _id: -1 })
+        .limit(size + 1)
+        .lean();
+      res.json({
+        items: rows.slice(0, size),
+        next: rows.length > size ? rows[size - 1]._id : null,
+      });
+    }),
+  );
+  app.get(
+    "/api/users/:id/connections/:kind",
+    requireUser,
+    route(async ({ uid, params, query }, res) => {
+      const owner = id(params.id);
+      check(["followers", "following"].includes(params.kind));
+      check(
+        await audience(uid, owner),
+        403,
+        "Follow this private account to see connections",
+      );
+      const [key, peer] =
+        params.kind === "followers"
+          ? ["followingId", "followerId"]
+          : ["followerId", "followingId"];
+      const size = limit(query);
+      const rows = await Follow.find({
+        [key]: owner,
+        pending: false,
+        [peer]: { $nin: await excluded(uid) },
+        ...(query.cursor && { _id: { $lt: id(query.cursor) } }),
+      })
+        .sort({ _id: -1 })
+        .limit(size + 1)
+        .populate(peer, publicFields, "users")
+        .lean();
+      res.json({
+        items: rows
+          .slice(0, size)
+          .map((row) => row[peer])
+          .filter(Boolean),
+        next: rows.length > size ? rows[size - 1]._id : null,
+      });
+    }),
+  );
   app.get(
     "/api/users/profile/:query",
     route(async ({ params, uid }, res) => {
@@ -34,6 +94,10 @@ export function users(app) {
         ...user,
         following: !!relation,
         pending: relation?.pending,
+        followingCount: await Follow.countDocuments({
+          followerId: user._id,
+          pending: false,
+        }),
         followerCount: await Follow.countDocuments({
           followingId: user._id,
           pending: false,
@@ -130,7 +194,14 @@ export function users(app) {
         return row;
       });
       await invalidate("feed:" + followerId);
-      res.json({ following: !!relation, pending: !!relation?.pending });
+      res.json({
+        following: !!relation,
+        pending: !!relation?.pending,
+        followerCount: await Follow.countDocuments({
+          followingId,
+          pending: false,
+        }),
+      });
     }),
   );
   app.all(

@@ -54,6 +54,31 @@ describe.runIf(uri || process.env.IN_MEMORY)("replica set", () => {
       expect(await Event.countDocuments({ state: { $ne: "done" } })).toBe(0);
     };
     await b.put("/api/users/follow/" + author).expect(200);
+    const found = (await b.get("/api/users/search?q=%40AUTH").expect(200)).body
+      .items;
+    expect(found.map((u) => u._id)).toEqual([author]);
+    expect(found[0]).not.toHaveProperty("email");
+    expect((await a.get("/api/users/profile/reader")).body.followingCount).toBe(
+      1,
+    );
+    expect((await a.get("/api/users/profile/author")).body.followerCount).toBe(
+      1,
+    );
+    expect(
+      (await a.get("/api/users/" + author + "/connections/followers")).body
+        .items[0]._id,
+    ).toBe(reader);
+    expect(
+      (await b.get("/api/users/" + reader + "/connections/following")).body
+        .items[0]._id,
+    ).toBe(author);
+    await request(app).get("/api/users/search?q=author").expect(401);
+    const ticket = (await b.post("/api/users/socket-ticket").expect(200)).body
+      .ticket;
+    await request(app)
+      .get("/api/users/search?q=author")
+      .set("Cookie", "jwt=" + ticket)
+      .expect(401);
     const post = (
       await a
         .post("/api/posts/create")
@@ -88,6 +113,8 @@ describe.runIf(uri || process.env.IN_MEMORY)("replica set", () => {
       author,
     );
     await a.put("/api/users/filter/block/" + reader).expect(200);
+    expect((await b.get("/api/users/search?q=author")).body.items).toEqual([]);
+    await b.get("/api/users/" + author + "/connections/followers").expect(403);
     await b.get("/api/posts/" + post._id).expect(404);
     await b.post("/api/messages").send(body).expect(403);
   }, 30000);

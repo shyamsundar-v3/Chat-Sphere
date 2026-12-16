@@ -3,7 +3,13 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  ...(mode === "netlify" && {
+    define: {
+      "import.meta.env.VITE_API_URL": JSON.stringify(""),
+      "import.meta.env.VITE_SOCKET_URL": JSON.stringify("https://chat-sphere-v2.onrender.com"),
+    },
+  }),
   plugins: [react()],
   build: {
     rollupOptions: {
@@ -37,4 +43,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

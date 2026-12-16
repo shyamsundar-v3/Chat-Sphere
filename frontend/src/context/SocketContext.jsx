@@ -19,10 +19,21 @@ export function SocketContextProvider({ children }) {
     clear();
     setOnline([]);
     if (!user) return;
-    const client = io(import.meta.env.VITE_API_URL || window.location.origin, {
-      withCredentials: true,
-      transports: ["websocket"],
-    });
+    const socketURL = import.meta.env.VITE_SOCKET_URL;
+    const client = io(
+      socketURL || import.meta.env.VITE_API_URL || window.location.origin,
+      {
+        ...(socketURL && {
+          auth: (done) => {
+            api("users/socket-ticket", "POST")
+              .then(({ ticket }) => done({ ticket }))
+              .catch(() => done({ ticket: "" }));
+          },
+        }),
+        withCredentials: true,
+        transports: ["websocket"],
+      },
+    );
     let active = true,
       timer;
     const renew = async () => {

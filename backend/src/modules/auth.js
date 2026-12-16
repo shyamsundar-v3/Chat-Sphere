@@ -23,6 +23,17 @@ export function identity(token) {
     return null;
   }
 }
+export function socketIdentity(ticket) {
+  try {
+    const { sub, sessionEnd } = jwt.verify(ticket, process.env.JWT_SECRET, {
+      algorithms: ["HS256"],
+      audience: "chat-v2-socket",
+    });
+    if (sessionEnd > Date.now() / 1000) return { sub, exp: sessionEnd };
+  } catch {
+    return null;
+  }
+}
 export function requireUser(req, res, next) {
   check(req.uid, 401, "Sign in required");
   next();
@@ -71,8 +82,20 @@ export async function password(value) {
 }
 export function auth(app) {
   app.use("/api", (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
     req.uid = identity(req.cookies.jwt)?.sub;
     next();
+  });
+  app.post("/api/users/socket-ticket", requireUser, (req, res) => {
+    const session = identity(req.cookies.jwt);
+    check(session, 401);
+    res.json({
+      ticket: jwt.sign(
+        { sub: req.uid, sessionEnd: session.exp },
+        process.env.JWT_SECRET,
+        { audience: "chat-v2-socket", expiresIn: "45s" },
+      ),
+    });
   });
   app.use("/api/users/refresh", limiter("bucket", 180));
   app.use(

@@ -1,5 +1,5 @@
 import cookieParser from "cookie-parser";
-import { identity } from "../modules/auth.js";
+import { identity, socketIdentity } from "../modules/auth.js";
 import { room, send, receipt, typing } from "../modules/messaging.js";
 import { Conversation, Message } from "./database.js";
 import { excluded } from "../modules/privacy.js";
@@ -9,7 +9,11 @@ export function sockets(io, allowed) {
     if (!allowed(socket.handshake.headers.origin))
       return next(new Error("Origin denied"));
     cookieParser()(socket.request, {}, () => {
-      const user = identity(socket.request.cookies.jwt);
+      const ticket = socket.handshake.auth?.ticket;
+      const user =
+        ticket !== undefined
+          ? socketIdentity(ticket)
+          : identity(socket.request.cookies.jwt);
       if (!user) return next(new Error("Unauthorized"));
       socket.data.user = user;
       next();
