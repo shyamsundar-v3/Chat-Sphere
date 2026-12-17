@@ -13,6 +13,7 @@ import { requireUser } from "./auth.js";
 import { visible, decorate, recent } from "./feed.js";
 import { verify, claim } from "./media.js";
 import { cached } from "../infrastructure/redis.js";
+import { room } from "./messaging.js";
 export const hashtags = (text) => [
   ...new Set(
     Array.from(text.toLowerCase().matchAll(/#([\p{L}\d_]+)/gu), (m) => m[1]),
@@ -50,7 +51,7 @@ export async function scheduled() {
   });
   await removePost({ expiresAt: { $lte: new Date() } });
 }
-export function posts(app) {
+export function posts(app, io) {
   app.post(
     "/api/posts/create",
     requireUser,
@@ -130,12 +131,15 @@ export function posts(app) {
               )
             ).upsertedCount
           : (await Reaction.deleteOne(key, { session })).deletedCount;
-        if (!changed)
-          return (await Post.findById(postId).session(session))?.likeCount;
+        if (!changed) {
+          const current = await Post.findById(postId).session(session);
+          check(current, 404);
+          return { row: current, changed: false };
+        }
         const delta = wanted ? 1 : -1;
         const row = await Post.findByIdAndUpdate(
           postId,
-          { $inc: { likeCount: delta, score: delta } },
+          { $inc: { likeCount: delta, likeVersion: 1, score: delta } },
           { session, returnDocument: "after" },
         );
         check(row, 404);
@@ -145,16 +149,23 @@ export function posts(app) {
           subject: postId,
           postId,
         });
-        return row.likeCount;
+        return { row, changed: true };
       });
-    let likeCount;
+    let result;
     try {
-      likeCount = await change();
+      result = await change();
     } catch (e) {
       if (e.code !== 11000) throw e;
-      likeCount = await change();
+      result = await change();
     }
-    res.json({ liked: wanted, likeCount });
+    const { likeCount, likeVersion } = result.row;
+    const counts = { postId, likeCount, likeVersion };
+    if (result.changed) {
+      // Never change another viewer's heart or expose the actor's identity.
+      io.to("likes:" + postId).except(room(uid)).emit("likesChanged", counts);
+      io.to(room(uid)).emit("likesChanged", { ...counts, liked: wanted });
+    }
+    res.json({ liked: wanted, likeCount, likeVersion });
   });
   app
     .route("/api/posts/:postId/like")

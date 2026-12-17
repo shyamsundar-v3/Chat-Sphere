@@ -1,6 +1,8 @@
 import { beforeAll, afterAll, expect, test, describe, vi } from "vitest";
 import { peoplePattern } from "../src/modules/users.js";
 import request from "supertest";
+import { io as client } from "socket.io-client";
+import { once } from "node:events";
 import mongoose from "mongoose";
 import { createApp } from "../src/app.js";
 import {
@@ -21,7 +23,7 @@ test("people search ignores case and accepts a missing letter", () => {
   expect(peoplePattern("sham").test("Shreyam")).toBe(false);
 });
 describe.runIf(uri || process.env.IN_MEMORY)("replica set", () => {
-  let memory, app, io;
+  let memory, app, io, server;
   beforeAll(async () => {
     process.env.JWT_SECRET = crypto.randomUUID();
     if (!uri) {
@@ -31,9 +33,10 @@ describe.runIf(uri || process.env.IN_MEMORY)("replica set", () => {
     const url = new URL(uri || memory.getUri());
     url.pathname = "/test_chat_" + Date.now();
     await connect(url.href);
-    ({ app, io } = createApp());
+    ({ app, io, server } = createApp());
   }, 180000);
   afterAll(async () => {
+    await io?.close();
     if (mongoose.connection.name?.startsWith("test_chat_"))
       await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
@@ -131,4 +134,59 @@ describe.runIf(uri || process.env.IN_MEMORY)("replica set", () => {
     await b.get("/api/posts/" + post._id).expect(404);
     await b.post("/api/messages").send(body).expect(403);
   }, 30000);
+  test("story reactions update both sessions without changing the owner's heart", async () => {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const sessions = [];
+    async function open(username) {
+      const agent = request.agent(server);
+      await agent
+        .post("/api/users/signup")
+        .send({
+          username,
+          name: username,
+          email: username + "@test.local",
+          password: "test-secret",
+        })
+        .expect(200);
+      const { body: auth } = await agent
+        .post("/api/users/socket-ticket")
+        .expect(200);
+      const socket = client("http://127.0.0.1:" + server.address().port, {
+        auth,
+        transports: ["websocket"],
+        reconnection: false,
+      });
+      sessions.push(socket);
+      await once(socket, "connect");
+      return { agent, socket };
+    }
+    try {
+      const owner = await open("storyowner"),
+        viewer = await open("storyviewer");
+      const { body: post } = await owner.agent
+        .post("/api/posts/create")
+        .send({ text: "story test", story: true })
+        .expect(201);
+      const url = "/api/posts/" + post._id + "/like";
+      const watch = () =>
+        owner.socket.timeout(3000).emitWithAck("watchLikes", post._id);
+      expect(await watch()).toMatchObject({ liked: false, likeCount: 0 });
+      for (const liked of [true, false]) {
+        const authorEvent = once(owner.socket, "likesChanged");
+        const actorEvent = once(viewer.socket, "likesChanged");
+        await viewer.agent[liked ? "put" : "delete"](url).expect(200);
+        const [count] = await authorEvent;
+        expect(count).toEqual({
+          postId: post._id,
+          likeCount: Number(liked),
+          likeVersion: liked ? 1 : 2,
+        });
+        expect((await actorEvent)[0]).toEqual({ ...count, liked });
+        expect(await watch()).toEqual({ ...count, liked: false });
+      }
+    } finally {
+      sessions.forEach((s) => s.close());
+    }
+  }, 20000);
 });

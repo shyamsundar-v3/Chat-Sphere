@@ -15,7 +15,8 @@ import {
   Text,
   useDisclosure,
 } from "@chakra-ui/react";
-import { useState } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { useSocket } from "../context/useSocket";
 import userAtom from "../atoms/userAtom";
 import useShowToast from "../hooks/useShowToast";
 import { useRecoilState, useRecoilValue } from "recoil";
@@ -23,10 +24,71 @@ import postsAtom from "../atoms/postsAtom";
 
 const Actions = ({ post }) => {
   const user = useRecoilValue(userAtom);
-  const liked = post.liked;
+  const { socket } = useSocket();
+  const anchor = useRef(null);
   const showToast = useShowToast();
   const [, setPosts] = useRecoilState(postsAtom);
-  const [isLiking, setIsLiking] = useState(false);
+  const [pendingLike, setPendingLike] = useState(null);
+  const liked = pendingLike ?? !!post.liked;
+  const count = Math.max(
+    0,
+    post.likeCount + Number(liked) - Number(!!post.liked),
+  );
+  const postId = post._id;
+  const applyLike = useCallback(
+    (update) => {
+      if (update?.postId !== postId || !Number.isInteger(update.likeCount))
+        return;
+      setPosts((rows) =>
+        rows.map((p) => {
+          if (p._id !== postId) return p;
+          const version = update.likeVersion ?? 0;
+          const newer = version >= (p.likeVersion ?? 0);
+          const personal =
+            typeof update.liked === "boolean" &&
+            version >= (p.myLikeVersion ?? 0);
+          return {
+            ...p,
+            ...(newer && { likeCount: update.likeCount, likeVersion: version }),
+            ...(personal && { liked: update.liked, myLikeVersion: version }),
+          };
+        }),
+      );
+    },
+    [postId, setPosts],
+  );
+  useEffect(() => {
+    if (!socket) return;
+    let watching = false;
+    const watch = () => {
+      if (watching && socket.connected)
+        socket.timeout(12000).emit("watchLikes", postId, (err, data) => {
+          if (!err && watching) applyLike(data);
+        });
+    };
+    const unwatch = () => {
+      if (watching && socket.connected) socket.emit("unwatchLikes", postId);
+      watching = false;
+    };
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          watching = true;
+          watch();
+        } else unwatch();
+      },
+      { rootMargin: "400px" },
+    );
+    observer.observe(anchor.current);
+    socket.on("connect", watch);
+    socket.on("likesChanged", applyLike);
+    return () => {
+      observer.disconnect();
+      unwatch();
+      socket.off("connect", watch);
+      socket.off("likesChanged", applyLike);
+    };
+  }, [socket, postId, applyLike]);
   const [isReplying, setIsReplying] = useState(false);
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [reply, setReply] = useState("");
@@ -38,8 +100,8 @@ const Actions = ({ post }) => {
         "You must be logged in to like a post",
         "error",
       );
-    if (isLiking) return;
-    setIsLiking(true);
+    if (pendingLike !== null) return;
+    setPendingLike(!liked);
     try {
       const res = await fetch("/api/posts/" + post._id + "/like", {
         method: liked ? "DELETE" : "PUT",
@@ -50,13 +112,11 @@ const Actions = ({ post }) => {
       const data = await res.json();
       if (data.error) return showToast("Error", data.error, "error");
 
-      setPosts((prev) =>
-        prev.map((p) => (p._id === post._id ? { ...p, ...data } : p)),
-      );
+      applyLike({ ...data, postId });
     } catch (error) {
       showToast("Error", error.message, "error");
     } finally {
-      setIsLiking(false);
+      setPendingLike(null);
     }
   };
 
@@ -103,7 +163,7 @@ const Actions = ({ post }) => {
   };
 
   return (
-    <Flex flexDirection={"column"}>
+    <Flex ref={anchor} flexDirection={"column"}>
       <Flex gap={3} my={2} onClick={(e) => e.preventDefault()}>
         <svg
           aria-label="Like"
@@ -152,7 +212,7 @@ const Actions = ({ post }) => {
         </Text>
         <Box w={0.5} h={0.5} borderRadius={"full"} bg={"gray.light"}></Box>
         <Text color={"gray.light"} fontSize="sm">
-          {post.likeCount} likes
+          {count} {count === 1 ? "like" : "likes"}
         </Text>
       </Flex>
 

@@ -47,6 +47,7 @@ export const Post = model(
     video: Boolean,
     tags: [String],
     likeCount: zero,
+    likeVersion: zero,
     commentCount: zero,
     score: zero,
     hidden: Boolean,

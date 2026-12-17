@@ -95,7 +95,7 @@ export function createApp() {
   app.use("/api", limiter("bucket", 180));
   users(app);
   feeds(app);
-  posts(app);
+  posts(app, io);
   media(app);
   messaging(app, io);
   notifications(app);

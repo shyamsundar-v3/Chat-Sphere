@@ -1,7 +1,9 @@
 import cookieParser from "cookie-parser";
 import { identity, socketIdentity } from "../modules/auth.js";
 import { room, send, receipt, typing } from "../modules/messaging.js";
-import { Conversation, Message } from "./database.js";
+import { Conversation, Message, Post } from "./database.js";
+import { visible } from "../modules/feed.js";
+import { id, check, oid } from "../shared.js";
 import { excluded } from "../modules/privacy.js";
 import { cache, redis } from "./redis.js";
 export function sockets(io, allowed) {
@@ -83,6 +85,48 @@ export function sockets(io, allowed) {
         }
       });
     }
+    const watching = new Map();
+    socket.on("unwatchLikes", (postId) => {
+      if (watching.delete(postId)) socket.leave("likes:" + postId);
+    });
+    on("watchLikes", async (value) => {
+      const postId = id(value);
+      check(watching.size < 100 || watching.has(postId));
+      const token = Symbol();
+      watching.set(postId, token);
+      try {
+        await visible(uid, postId);
+        if (watching.get(postId) !== token || !socket.connected) return;
+        await socket.join("likes:" + postId);
+        // Read after joining to close the gap between feed load and subscribe.
+        const [post] = await Post.aggregate([
+          { $match: { _id: oid(postId) } },
+          {
+            $lookup: {
+              from: "reactions",
+              localField: "_id",
+              foreignField: "postId",
+              pipeline: [{ $match: { userId: oid(uid) } }, { $limit: 1 }],
+              as: "mine",
+            },
+          },
+          { $project: { likeCount: 1, likeVersion: 1, mine: 1 } },
+        ]);
+        check(post, 404);
+        return {
+          postId,
+          likeCount: post.likeCount,
+          likeVersion: post.likeVersion ?? 0,
+          liked: post.mine.length > 0,
+        };
+      } catch (error) {
+        if (watching.get(postId) === token) {
+          watching.delete(postId);
+          socket.leave("likes:" + postId);
+        }
+        throw error;
+      }
+    });
     on("sendMessage", (body) => send(uid, body, io));
     on("receipt", (data) => receipt(io, uid, data.id, data.state));
     on("typing", (data) => typing(socket, uid, data));
