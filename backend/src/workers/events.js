@@ -136,6 +136,7 @@ export async function consume(row, io) {
     io.to(room(notice.userId)).emit("notification", notice);
   }
   if (kind === "MESSAGE_SENT") {
+    if (await cache((r) => r.get("emitted:" + data.messageId))) return;
     const message = await Message.findById(data.messageId);
     const denied = (await excluded(String(data.actor))).map(String);
     if (message)

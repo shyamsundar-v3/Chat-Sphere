@@ -3,6 +3,7 @@ import { Text, Flex, Box, VStack, Link } from "@chakra-ui/layout";
 import { Avatar } from "@chakra-ui/avatar";
 import { Button } from "@chakra-ui/react";
 import People from "./People";
+import MessageLink from "./MessageLink";
 import { CgMoreO } from "react-icons/cg";
 import { Portal } from "@chakra-ui/portal";
 import useShowToast from "../hooks/useShowToast";
@@ -107,13 +108,16 @@ const UserHeader = ({ user }) => {
         )}
 
         {currentUser?._id !== user._id && (
-          <Button
-            size={"sm"}
-            onClick={handleFollowUnfollow}
-            isLoading={updating}
-          >
-            {pending ? "Requested" : following ? "Unfollow" : "follow"}
-          </Button>
+          <Flex gap={2}>
+            <Button
+              size={"sm"}
+              onClick={handleFollowUnfollow}
+              isLoading={updating}
+            >
+              {pending ? "Requested" : following ? "Unfollow" : "follow"}
+            </Button>
+            {currentUser && <MessageLink person={user} label />}
+          </Flex>
         )}
 
         <Flex w={"full"} justifyContent={"space-between"}>

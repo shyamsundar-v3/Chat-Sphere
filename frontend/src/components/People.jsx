@@ -20,7 +20,7 @@ import { FiSearch, FiLock } from "react-icons/fi";
 import { Link as RouterLink } from "react-router-dom";
 import { api } from "../api";
 
-function Results({ path, close, empty }) {
+export function Results({ path, close, empty, onPick, exclude }) {
   const [items, setItems] = useState([]);
   const [cursor, setCursor] = useState("");
   const [next, setNext] = useState(null);
@@ -36,7 +36,10 @@ function Results({ path, close, empty }) {
         api(path + (cursor ? "&cursor=" + cursor : ""))
           .then((page) => {
             if (!active) return;
-            setItems((prev) => [...prev, ...page.items]);
+            setItems((prev) => [
+              ...prev,
+              ...page.items.filter((p) => p._id !== exclude),
+            ]);
             setNext(page.next);
           })
           .catch((e) => {
@@ -52,15 +55,17 @@ function Results({ path, close, empty }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [path, cursor, attempt]);
+  }, [path, cursor, attempt, exclude]);
   return (
     <Box aria-live="polite" py={3}>
       {items.map((person) => (
         <Link
           key={person._id}
-          as={RouterLink}
-          to={"/" + person.username}
-          onClick={close}
+          as={onPick ? "button" : RouterLink}
+          to={onPick ? undefined : "/" + person.username}
+          onClick={onPick ? () => onPick(person) : close}
+          w="full"
+          textAlign="left"
           display="block"
           py={3}
         >

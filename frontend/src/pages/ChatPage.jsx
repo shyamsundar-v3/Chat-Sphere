@@ -1,6 +1,7 @@
 import { request as fetch } from "../api";
 import { api } from "../api";
-import { SearchIcon } from "@chakra-ui/icons";
+import { Results } from "../components/People";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   Box,
   Button,
@@ -32,7 +33,8 @@ const ChatPage = () => {
     selectedConversationAtom,
   );
   const [searchText, setSearchText] = useState("");
-  const [searchingUser, setSearchingUser] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
   const currentUser = useRecoilValue(userAtom);
   const { socket, onlineUsers } = useSocket();
 
@@ -64,70 +66,21 @@ const ChatPage = () => {
     };
   }, [socket, showToast, setConversations]);
 
-  const handleConversationSearch = async (e) => {
-    e.preventDefault();
-    setSearchingUser(true);
-    try {
-      const res = await fetch(
-        `/api/users/profile/${encodeURIComponent(searchText.trim())}`,
-      );
-      const searchedUser = await res.json();
-      if (searchedUser.error) {
-        showToast("Error", searchedUser.error, "error");
-        return;
-      }
-
-      const messagingYourself = searchedUser._id === currentUser._id;
-      if (messagingYourself) {
-        showToast("Error", "You cannot message yourself", "error");
-        return;
-      }
-
-      const conversationAlreadyExists = conversations.find(
-        (conversation) =>
-          !conversation.title &&
-          conversation.participants[0]._id === searchedUser._id,
-      );
-
-      if (conversationAlreadyExists) {
-        setSelectedConversation({
-          _id: conversationAlreadyExists._id,
-          mock: conversationAlreadyExists.mock,
-          userId: searchedUser._id,
-          username: searchedUser.username,
-          userProfilePic: searchedUser.profilePic,
-        });
-        return;
-      }
-
-      const mockConversation = {
-        mock: true,
-        lastMessage: {
-          text: "",
-          sender: "",
-        },
-        _id: Date.now(),
-        participants: [
-          {
-            _id: searchedUser._id,
-            username: searchedUser.username,
-            profilePic: searchedUser.profilePic,
-          },
-        ],
-      };
-      setSelectedConversation({
-        _id: mockConversation._id,
-        userId: searchedUser._id,
-        username: searchedUser.username,
-        mock: true,
-      });
-      setConversations((prevConvs) => [...prevConvs, mockConversation]);
-    } catch (error) {
-      showToast("Error", error.message, "error");
-    } finally {
-      setSearchingUser(false);
-    }
-  };
+  const term = searchText.trim().replace(/^@/, "");
+  const path = "users/search?q=" + encodeURIComponent(term);
+  useEffect(() => {
+    const person = location.state?.recipient;
+    if (!person || person._id === currentUser._id) return;
+    setSelectedConversation({
+      _id: "direct:" + person._id,
+      mock: true,
+      userId: person._id,
+      username: person.username,
+      userProfilePic: person.profilePic,
+    });
+    setSearchText("");
+    navigate("/chat", { replace: true, state: null });
+  }, [location.state, currentUser._id, navigate, setSelectedConversation]);
 
   return (
     <Box
@@ -197,22 +150,28 @@ const ChatPage = () => {
           >
             New group
           </Button>
-          <form onSubmit={handleConversationSearch}>
-            <Flex alignItems={"center"} gap={2}>
-              <Input
-                placeholder="Search for a user"
-                onChange={(e) => setSearchText(e.target.value)}
-              />
-              <Button
-                size={"sm"}
-                onClick={handleConversationSearch}
-                isLoading={searchingUser}
-              >
-                <SearchIcon />
-              </Button>
-            </Flex>
-          </form>
 
+          <Input
+            type="search"
+            aria-label="Search people"
+            placeholder="Name or @username"
+            maxLength={80}
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+          />
+          {term && (
+            <Box maxH="260px" overflowY="auto">
+              <Results
+                key={path}
+                path={path}
+                exclude={currentUser._id}
+                empty="No users found."
+                onPick={(recipient) =>
+                  navigate("/chat", { state: { recipient }, replace: true })
+                }
+              />
+            </Box>
+          )}
           {loadingConversations &&
             [0, 1, 2, 3, 4].map((_, i) => (
               <Flex

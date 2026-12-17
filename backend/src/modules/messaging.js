@@ -7,17 +7,19 @@ import {
 } from "../infrastructure/database.js";
 import { route, id, str, check, limit } from "../shared.js";
 import { contact, excluded } from "./privacy.js";
+import { cache } from "../infrastructure/redis.js";
 import { requireUser } from "./auth.js";
 export const pair = (a, b) => [String(a), String(b)].sort().join(":");
 export const room = (uid) => "user:" + uid;
 async function members(uid, others) {
   check(Array.isArray(others) && others.length >= 1 && others.length <= 30);
   const ids = [...new Set([uid, ...others.map(id)])];
-  check(
-    ids.length === others.length + 1 &&
-      (await User.countDocuments({ _id: { $in: ids } })) === ids.length,
-  );
-  await contact(uid, others);
+  check(ids.length === others.length + 1);
+  const [count] = await Promise.all([
+    User.countDocuments({ _id: { $in: ids } }),
+    contact(uid, others),
+  ]);
+  check(count === ids.length);
   return ids;
 }
 async function conversation(uid, value) {
@@ -26,7 +28,7 @@ async function conversation(uid, value) {
   await contact(uid, row.participants);
   return row;
 }
-export async function send(uid, body) {
+export async function send(uid, body, io) {
   const text = str(body.message, 4000),
     clientId = str(body.clientId, 100);
   let filter, participants;
@@ -52,7 +54,7 @@ export async function send(uid, body) {
           409,
           "Message ID already used",
         );
-        return existing;
+        return { msg: existing, fresh: false };
       }
       const thread = await Conversation.findOneAndUpdate(
         filter,
@@ -82,14 +84,21 @@ export async function send(uid, body) {
         actor: uid,
         recipients: participants.map(String).filter((x) => x !== uid),
       });
-      return msg;
+      return { msg, fresh: true };
     });
+  let saved;
   try {
-    return await save();
+    saved = await save();
   } catch (e) {
     if (e.code !== 11000) throw e;
-    return save();
+    saved = await save();
   }
+  // Publish only after commit. The outbox can still deliver after a crash.
+  if (saved.fresh && io) {
+    io.to(participants.map(room)).emit("newMessage", saved.msg);
+    void cache((r) => r.set("emitted:" + saved.msg._id, "1", { EX: 300 }));
+  }
+  return saved.msg;
 }
 export async function receipt(io, uid, key, state) {
   check(["delivered", "read"].includes(state));
@@ -109,7 +118,7 @@ export function messaging(app, io) {
   app.use("/api/messages", requireUser);
   app.post(
     "/api/messages",
-    route(async ({ uid, body }, res) => res.json(await send(uid, body))),
+    route(async ({ uid, body }, res) => res.json(await send(uid, body, io))),
   );
   app.post(
     "/api/messages/groups",

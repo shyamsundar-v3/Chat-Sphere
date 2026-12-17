@@ -83,7 +83,7 @@ export function sockets(io, allowed) {
         }
       });
     }
-    on("sendMessage", (body) => send(uid, body));
+    on("sendMessage", (body) => send(uid, body, io));
     on("receipt", (data) => receipt(io, uid, data.id, data.state));
     on("typing", (data) => typing(socket, uid, data));
     on("sync", async () => {

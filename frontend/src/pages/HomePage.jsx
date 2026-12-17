@@ -1,5 +1,16 @@
 import { useEffect, useState } from "react";
-import { Button, Flex, Select, Input, Link } from "@chakra-ui/react";
+import {
+  Avatar,
+  Box,
+  Button,
+  Flex,
+  Select,
+  Input,
+  Link,
+  Text,
+} from "@chakra-ui/react";
+import { Link as RouterLink } from "react-router-dom";
+import MessageLink from "../components/MessageLink";
 import Timeline from "../components/Timeline";
 import CreatePost from "../components/CreatePost";
 import { api } from "../api";
@@ -72,14 +83,45 @@ export default function HomePage() {
         ))}
       </Flex>
       {!!people.length && (
-        <Flex gap={2} wrap="wrap" mb={4}>
-          Suggested{" "}
-          {people.slice(0, 4).map((p) => (
-            <Link key={p._id} href={"/" + p.username}>
-              @{p.username}
-            </Link>
-          ))}
-        </Flex>
+        <Box as="section" mb={5}>
+          <Text as="h2" fontWeight="bold" mb={2}>
+            Suggested friends
+          </Text>
+          <Flex gap={3} overflowX="auto" pb={2}>
+            {people.map((p) => (
+              <Flex
+                key={p._id}
+                align="center"
+                gap={1}
+                borderWidth="1px"
+                borderRadius="xl"
+                p={3}
+                flex="0 0 238px"
+              >
+                <Link
+                  as={RouterLink}
+                  to={"/" + p.username}
+                  display="flex"
+                  alignItems="center"
+                  gap={2}
+                  minW={0}
+                  flex={1}
+                >
+                  <Avatar size="sm" name={p.name} src={p.profilePic} />
+                  <Box minW={0}>
+                    <Text fontSize="sm" fontWeight="semibold" noOfLines={1}>
+                      {p.name}
+                    </Text>
+                    <Text fontSize="xs" opacity={0.75} noOfLines={1}>
+                      @{p.username}
+                    </Text>
+                  </Box>
+                </Link>
+                <MessageLink person={p} />
+              </Flex>
+            ))}
+          </Flex>
+        </Box>
       )}
       <Timeline key={url} url={url} />
     </>

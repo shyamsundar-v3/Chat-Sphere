@@ -1,4 +1,5 @@
-import { beforeAll, afterAll, expect, test, describe } from "vitest";
+import { beforeAll, afterAll, expect, test, describe, vi } from "vitest";
+import { peoplePattern } from "../src/modules/users.js";
 import request from "supertest";
 import mongoose from "mongoose";
 import { createApp } from "../src/app.js";
@@ -13,6 +14,12 @@ import {
 } from "../src/infrastructure/database.js";
 import { consume, drain } from "../src/workers/events.js";
 const uri = process.env.TEST_MONGO_URI;
+test("people search ignores case and accepts a missing letter", () => {
+  for (const q of ["shyam", "sham", "SHYM"])
+    expect(peoplePattern(q).test("Shyam")).toBe(true);
+  expect(peoplePattern("s.*").test("Shyam")).toBe(false);
+  expect(peoplePattern("sham").test("Shreyam")).toBe(false);
+});
 describe.runIf(uri || process.env.IN_MEMORY)("replica set", () => {
   let memory, app, io;
   beforeAll(async () => {
@@ -101,10 +108,16 @@ describe.runIf(uri || process.env.IN_MEMORY)("replica set", () => {
     await b.delete(url).expect(200);
     expect((await Post.findById(post._id)).likeCount).toBe(0);
     const body = { recipientId: author, message: "hello", clientId: "test" };
+    const broadcast = vi.spyOn(io, "to");
     await Promise.all(
       [1, 2, 3].map(() => b.post("/api/messages").send(body).expect(200)),
     );
     expect(await Message.countDocuments()).toBe(1);
+    expect(broadcast).toHaveBeenCalledTimes(1);
+    expect(broadcast).toHaveBeenCalledWith(
+      expect.arrayContaining(["user:" + author, "user:" + reader]),
+    );
+    broadcast.mockRestore();
     const msg = (await a.get("/api/messages/" + reader).expect(200)).body
       .items[0];
     expect(msg.sequence).toBe(1);

@@ -13,6 +13,16 @@ import { audience, contact, excluded } from "./privacy.js";
 import { cached, invalidate } from "../infrastructure/redis.js";
 import { verify, claim } from "./media.js";
 const publicFields = "name username bio profilePic privateAccount";
+export function peoplePattern(term) {
+  const literal = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // A bounded, single missing character in a handle, e.g. sham → Shyam.
+  if (!/^[a-z0-9_]{3,40}$/i.test(term)) return new RegExp(literal, "i");
+  const variants = Array.from(
+    { length: term.length - 1 },
+    (_, i) => term.slice(0, i + 1) + "[a-z0-9_.-]" + term.slice(i + 1),
+  );
+  return new RegExp(literal + "|^(?:" + variants.join("|") + ")$", "i");
+}
 export function users(app) {
   app.get(
     "/api/users/search",
@@ -20,7 +30,7 @@ export function users(app) {
     route(async ({ uid, query }, res) => {
       const q = str(query.q, 80).replace(/^@/, "");
       check(q.length > 0);
-      const match = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      const match = peoplePattern(q);
       const size = limit(query);
       const rows = await User.find({
         _id: {
